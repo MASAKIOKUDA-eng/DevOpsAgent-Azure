@@ -54,9 +54,10 @@ resource "azurerm_postgresql_flexible_server" "main" {
   administrator_login    = var.db_username
   administrator_password = random_password.db_password.result
 
-  # VNet統合（プライベートアクセス）
-  delegated_subnet_id = azurerm_subnet.database.id
-  private_dns_zone_id = azurerm_private_dns_zone.postgresql.id
+  # VNet統合（プライベートアクセス）- public_network_access_enabled = false が必須
+  delegated_subnet_id            = azurerm_subnet.database.id
+  private_dns_zone_id            = azurerm_private_dns_zone.postgresql.id
+  public_network_access_enabled  = false
 
   # [FAULT-RDS-01] ゾーン冗長無効 - 単一AZの障害でデータベースが停止
   zone = "1"
@@ -90,7 +91,7 @@ resource "azurerm_postgresql_flexible_server_database" "main" {
 }
 
 # Key Vault（形だけ作成するがアプリからは参照されない）
-# azurerm 4.x ではRBACがデフォルト
+# RBAC認可を無効にしてアクセスポリシー方式を使用（Contributor権限で操作可能）
 resource "azurerm_key_vault" "main" {
   name                       = "${var.project_name}${var.environment}${random_string.suffix.result}"
   location                   = azurerm_resource_group.main.location
@@ -100,7 +101,17 @@ resource "azurerm_key_vault" "main" {
   soft_delete_retention_days = 7
   purge_protection_enabled   = false  # 本番ではtrue推奨
 
-  rbac_authorization_enabled = true
+  # RBAC無効 → アクセスポリシー方式を使用（Contributor権限で十分）
+  rbac_authorization_enabled = false
+
+  access_policy {
+    tenant_id = data.azurerm_client_config.current.tenant_id
+    object_id = data.azurerm_client_config.current.object_id
+
+    secret_permissions = [
+      "Get", "List", "Set", "Delete", "Purge", "Recover"
+    ]
+  }
 
   tags = {
     Name = "${var.project_name}-${var.environment}-kv"
@@ -109,18 +120,9 @@ resource "azurerm_key_vault" "main" {
 
 data "azurerm_client_config" "current" {}
 
-# Key Vault Secrets Officer ロールをTerraform実行者に付与
-resource "azurerm_role_assignment" "kv_secrets_officer" {
-  scope                = azurerm_key_vault.main.id
-  role_definition_name = "Key Vault Secrets Officer"
-  principal_id         = data.azurerm_client_config.current.object_id
-}
-
 # Key Vault にパスワードを保存（形だけ作成）
 resource "azurerm_key_vault_secret" "db_password" {
   name         = "db-password"
   value        = random_password.db_password.result
   key_vault_id = azurerm_key_vault.main.id
-
-  depends_on = [azurerm_role_assignment.kv_secrets_officer]
 }
