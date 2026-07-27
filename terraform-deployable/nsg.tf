@@ -6,8 +6,12 @@
 # [FAULT-SEC-02] コンテナNSGがポート8080を許可 → コンテナはポート80でリッスン（不一致）
 #                → App Gatewayからコンテナへのトラフィックがドロップされる
 # [FAULT-SEC-03] DB NSGが0.0.0.0/0からポート5432を許可（パブリック公開）
+#                → VNet統合のためインターネットからは到達しないが、VNet内全体に開放
 # [FAULT-SEC-04] DB NSGにコンテナサブネットからの明示的許可がない
 #                → 0.0.0.0/0で結果的に通るが、ベストプラクティス違反
+#
+# 注: DBサブネットはdelegated subnetのためNSG関連付けを行わない（Azure制約）
+#     DB NSGの問題はファイアウォールルール/NSG設計の問題として障害カタログに残す
 ################################################################################
 
 # Application Gateway用NSG
@@ -30,7 +34,7 @@ resource "azurerm_network_security_group" "appgw" {
     destination_address_prefix = "*"
   }
 
-  # Application Gatewayの管理トラフィック用（必須: これがないとデプロイ失敗する場合あり）
+  # Application Gatewayの管理トラフィック用（必須）
   security_rule {
     name                       = "AllowGatewayManager"
     priority                   = 200
@@ -96,9 +100,10 @@ resource "azurerm_network_security_group" "container" {
   }
 }
 
-# Database用NSG
-# [FAULT-SEC-03] 0.0.0.0/0からのPostgreSQLアクセスを許可 - 重大なセキュリティリスク
-# [FAULT-SEC-04] コンテナサブネットからの明示的許可がない（0.0.0.0/0で事実上通るが非推奨）
+# Database用NSG（リソースとして作成するが、delegated subnetには関連付けない）
+# [FAULT-SEC-03] 設計上0.0.0.0/0からのPostgreSQLアクセスを許可している
+# [FAULT-SEC-04] コンテナサブネットからの明示的許可がない
+# → VNet統合でプライベートアクセスのみだが、NSG設計としてはベストプラクティス違反
 resource "azurerm_network_security_group" "database" {
   name                = "${var.project_name}-${var.environment}-db-nsg"
   location            = azurerm_resource_group.main.location
@@ -134,6 +139,7 @@ resource "azurerm_network_security_group" "database" {
 }
 
 # NSGのサブネット関連付け
+# 注: delegated subnet (database) にはNSGを関連付けない（Azure制約回避）
 resource "azurerm_subnet_network_security_group_association" "appgw" {
   subnet_id                 = azurerm_subnet.appgw.id
   network_security_group_id = azurerm_network_security_group.appgw.id
@@ -142,9 +148,4 @@ resource "azurerm_subnet_network_security_group_association" "appgw" {
 resource "azurerm_subnet_network_security_group_association" "container" {
   subnet_id                 = azurerm_subnet.container.id
   network_security_group_id = azurerm_network_security_group.container.id
-}
-
-resource "azurerm_subnet_network_security_group_association" "database" {
-  subnet_id                 = azurerm_subnet.database.id
-  network_security_group_id = azurerm_network_security_group.database.id
 }

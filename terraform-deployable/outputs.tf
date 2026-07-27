@@ -38,6 +38,6 @@ output "key_vault_name" {
 }
 
 output "log_analytics_workspace_name" {
-  description = "Log Analytics Workspace for container logs"
+  description = "Log Analytics Workspace for container logs (not referenced by container group)"
   value       = azurerm_log_analytics_workspace.main.name
 }

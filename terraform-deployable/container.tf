@@ -97,7 +97,8 @@ resource "azurerm_container_group" "app" {
     # }
   }
 
-  # [FAULT-ECS-04] diagnostics ブロックなし - Log Analytics Workspace は作成済みだが参照していない
+  # [FAULT-ECS-04] diagnostics ブロックなし
+  # Log Analytics Workspace は作成済みだが参照していない
   # diagnostics {
   #   log_analytics {
   #     workspace_id  = azurerm_log_analytics_workspace.main.workspace_id

@@ -52,7 +52,7 @@ resource "azurerm_subnet" "container" {
   }
 }
 
-# データベース用サブネット
+# データベース用サブネット（delegated subnet - NSGは関連付けない）
 resource "azurerm_subnet" "database" {
   name                 = "${var.project_name}-${var.environment}-db-subnet"
   resource_group_name  = azurerm_resource_group.main.name
