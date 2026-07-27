@@ -20,6 +20,11 @@ terraform {
 
 provider "azurerm" {
   features {}
+
+  # 共同作成者がサブスクリプションレベルの読み取り権限を持たない場合でも
+  # terraform init/apply が成功するようにする
+  skip_provider_registration = true
+  resource_provider_registrations = "none"
 }
 
 # リソースグループ
